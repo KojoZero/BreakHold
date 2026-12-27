@@ -42,7 +42,7 @@ jobs:
         run: cmake -S . -B build -A x64
 
       - name: Build
-        run: cmake --build build --config RelWithDebInfo --target package_mod -- -m -v:m
+        run: cmake --build build --config RelWithDebInfo --target package_mod --parallel
 
       - name: Zip package
         id: zip
