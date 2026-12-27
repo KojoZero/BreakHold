@@ -116,7 +116,7 @@ if(GAME_DIR)
 endif()
 
 # build/package: the files a player copies into the game folder, with the player settings (pbh_rollback.ini: only
-# rollback_mode). build/README.md: the player readme, next to the package (not copied into the game folder).
+# rollback_mode) and the license texts (BreakHold_LICENSE.txt, BreakHold_THIRD_PARTY_NOTICES.txt). build/README.md: the player readme, next to the package (not copied into the game folder).
 # build/package_ini: the development settings (pbh_rollback_debug.ini, read with debug=1).
 #   cmake --build build --config RelWithDebInfo --target package_mod
 add_custom_target(package_mod
@@ -126,7 +126,10 @@ add_custom_target(package_mod
   COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:pbh_rollback>
     ${CMAKE_SOURCE_DIR}/redist/module_hide.asi ${CMAKE_SOURCE_DIR}/redist/module_hide.json
     ${CMAKE_SOURCE_DIR}/redist/winmm.dll ${CMAKE_SOURCE_DIR}/redist/pbh_rollback.ini ${CMAKE_BINARY_DIR}/package
-  COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/redist/README.md ${CMAKE_BINARY_DIR}
+  COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/LICENSE ${CMAKE_BINARY_DIR}/package/BreakHold_LICENSE.txt
+  COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/THIRD_PARTY_NOTICES.txt
+    ${CMAKE_BINARY_DIR}/package/BreakHold_THIRD_PARTY_NOTICES.txt
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/README.md ${CMAKE_BINARY_DIR}
   COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/redist/pbh_rollback_debug.ini
     ${CMAKE_BINARY_DIR}/package_ini
   COMMENT "Collecting the install files and player settings in build/package, the readme in build, the debug settings in build/package_ini")

@@ -1,5 +1,5 @@
 # Builds the mod on GitHub's Windows runner.
-# - Push to main: build, keep the 5 package files as a downloadable artifact.
+# - Push to main: build, keep the package files as a downloadable artifact.
 # - Push a tag vX.Y.Z (must match kVersion): also make a draft release with the zip.
 # - Run manually (Actions tab > Build > Run workflow): build, and a draft release if ticked.
 name: Build

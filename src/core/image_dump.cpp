@@ -6,10 +6,8 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
-#include <fstream>
 #include <vector>
 
-#include "core/log.h"
 #include "core/memory.h"
 
 namespace rb::dump {
@@ -75,38 +73,4 @@ double text_entropy_max() {
 
 bool text_looks_decrypted() { return text_entropy_max() < kDecryptedThreshold; }
 
-bool write_image(const std::filesystem::path& out) {
-  const uintptr_t base = mem::image_base();
-  const size_t image_size = nt_headers(base)->OptionalHeader.SizeOfImage;
-
-  std::vector<uint8_t> img(image_size, 0);
-  size_t unreadable = 0;
-  for (size_t off = 0; off < image_size; off += kPage) {
-    const size_t n = std::min(kPage, image_size - off);
-    if (!safe_copy(img.data() + off, reinterpret_cast<const void*>(base + off), n)) {
-      std::memset(img.data() + off, 0, n);
-      ++unreadable;
-    }
-  }
-
-  // Rewrite headers so a file-based loader maps every section at offset == RVA.
-  auto* nt = nt_headers(reinterpret_cast<uintptr_t>(img.data()));
-  auto& opt = nt->OptionalHeader;
-  opt.ImageBase = base;
-  opt.FileAlignment = opt.SectionAlignment;
-  auto* sec = IMAGE_FIRST_SECTION(nt);
-  for (WORD i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++sec) {
-    const size_t align = opt.SectionAlignment;
-    size_t vsize = (sec->Misc.VirtualSize + align - 1) & ~(align - 1);
-    if (sec->VirtualAddress + vsize > image_size) vsize = image_size - sec->VirtualAddress;
-    sec->PointerToRawData = sec->VirtualAddress;
-    sec->SizeOfRawData = static_cast<DWORD>(vsize);
-  }
-
-  std::ofstream f(out, std::ios::binary | std::ios::trunc);
-  if (!f) return false;
-  f.write(reinterpret_cast<const char*>(img.data()), static_cast<std::streamsize>(img.size()));
-  RB_LOG("[dump] wrote %zu bytes (%zu unreadable pages zero-filled)", img.size(), unreadable);
-  return static_cast<bool>(f);
-}
 }  // namespace rb::dump

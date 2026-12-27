@@ -73,23 +73,6 @@ bool wait_for_decryption(DWORD timeout_ms) {
   return false;
 }
 
-void maybe_dump_image() {
-  if (!rb::config::get_int(L"debug", L"dump_image", 0)) return;
-
-  const auto* nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(
-      rb::mem::image_base() + reinterpret_cast<IMAGE_DOS_HEADER*>(rb::mem::image_base())->e_lfanew);
-  wchar_t name[64];
-  swprintf_s(name, L"game_%08lx.dump.exe", nt->FileHeader.TimeDateStamp);
-  const auto out = rb::config::data_dir() / name;
-
-  if (std::filesystem::exists(out) && !rb::config::get_int(L"debug", L"dump_overwrite", 0)) {
-    RB_LOG("[dump] %ls already exists, skipping (set dump_overwrite=1 to redo)", name);
-    return;
-  }
-  RB_LOG("[dump] .text decrypted (max entropy %.2f), writing %ls", rb::dump::text_entropy_max(), name);
-  if (!rb::dump::write_image(out)) RB_LOG("[dump] FAILED to write %ls", out.c_str());
-}
-
 bool game_has_focus() {
   DWORD pid = 0;
   GetWindowThreadProcessId(GetForegroundWindow(), &pid);
@@ -324,7 +307,6 @@ DWORD WINAPI init_thread(LPVOID) {
   Sleep(2000);  // let any stub post-processing (and early runtime init) settle
   RB_LOG("[pbh_rollback] .text decrypted (max entropy %.2f)", rb::dump::text_entropy_max());
 
-  maybe_dump_image();
 
 #ifdef HAVE_MINHOOK
   if (rb::config::get_int(L"debug", L"diagnostics", 1)) rb::diag::install_exe_hooks();
