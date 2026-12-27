@@ -1,0 +1,28 @@
+# Build
+build/
+out/
+.vs/
+*.user
+
+# Game files / dumps: never commit copyrighted binaries or data
+*.exe
+*.dll
+# Third-party loader files shipped with the mod (not game files)
+!redist/*.dll
+*.pdb
+*.dmp
+*.bin
+dumps/
+re/ghidra/*.gpr
+re/ghidra/*.rep/
+re/ghidra/*.lock*
+
+# Local
+*.log
+.env
+
+# Ghidra headless log
+re/ghidra/*.log
+
+# Ghidra script output contains decompiled game code: keep local
+re/ghidra/out_*.txt

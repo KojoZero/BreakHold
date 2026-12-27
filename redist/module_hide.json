@@ -1,0 +1,8 @@
+{
+	"winmm.dll": {
+		"mode": "module_hide_handle"
+	},
+	"dinput8.dll": {
+		"mode": "module_hide_handle"
+	}	
+}

@@ -1,0 +1,2 @@
+CompileFlags:
+  Add: [-std=c++20, -xc++, -DWIN32_LEAN_AND_MEAN, -DNOMINMAX, -DUNICODE, -D_UNICODE, -Isrc]
