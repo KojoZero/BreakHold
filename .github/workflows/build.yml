@@ -1,5 +1,5 @@
 # Builds the mod on GitHub's Windows runner.
-# - Push to main: build, keep the package as a downloadable artifact.
+# - Push to main: build, keep the 5 package files as a downloadable artifact.
 # - Push a tag vX.Y.Z (must match kVersion): also make a draft release with the zip.
 # - Run manually (Actions tab > Build > Run workflow): build, and a draft release if ticked.
 name: Build
@@ -44,8 +44,16 @@ jobs:
       - name: Build
         run: cmake --build build --config RelWithDebInfo --target package_mod --parallel
 
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: BreakHold ${{ steps.ver.outputs.version }}
+          path: build/package/*
+          if-no-files-found: error
+
       - name: Zip package
         id: zip
+        if: github.ref_type == 'tag' || inputs.draft_release
         run: |
           $name = "BreakHold ${{ steps.ver.outputs.version }}.zip"
           Compress-Archive -Path build/package/* -DestinationPath $name
@@ -53,15 +61,6 @@ jobs:
           "name=$name" >> $env:GITHUB_OUTPUT
           "sha=$sha" >> $env:GITHUB_OUTPUT
           "SHA-256 of ``$name``: ``$sha``" >> $env:GITHUB_STEP_SUMMARY
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: BreakHold-${{ steps.ver.outputs.version }}
-          path: |
-            ${{ steps.zip.outputs.name }}
-            build/README.md
-            build/RelWithDebInfo/dinput8.pdb
 
       - name: Draft release
         if: github.ref_type == 'tag' || inputs.draft_release
