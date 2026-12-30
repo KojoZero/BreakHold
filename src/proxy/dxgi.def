@@ -1,0 +1,9 @@
+; Export table for the dxgi.dll proxy. Mirrors System32\dxgi.dll.
+; The game only imports CreateDXGIFactory and CreateDXGIFactory2; the rest are here for completeness.
+LIBRARY dxgi
+EXPORTS
+  CreateDXGIFactory                = proxy_CreateDXGIFactory
+  CreateDXGIFactory1               = proxy_CreateDXGIFactory1
+  CreateDXGIFactory2               = proxy_CreateDXGIFactory2
+  DXGIGetDebugInterface1           = proxy_DXGIGetDebugInterface1
+  DXGIDeclareAdapterRemovalSupport = proxy_DXGIDeclareAdapterRemovalSupport

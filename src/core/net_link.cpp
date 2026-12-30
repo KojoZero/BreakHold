@@ -21,6 +21,7 @@
 #include "core/log.h"
 #include "core/net_online.h"
 #include "core/perf.h"
+#include "core/stage_info.h"
 #include "core/steam_probe.h"
 
 extern "C" IMAGE_DOS_HEADER __ImageBase;
@@ -238,6 +239,7 @@ void start_match(uint64_t id, Peer& p, uint32_t number) {
   RB_LOG("[side] peer %06x: match %u made in the lobby: measuring the round trip for the input delay", steam_probe::hash(id),
          number);
   diag::log_memory("match made");  // growth from match to match (09-netcode.md, fatal error)
+  stage_info::log_now("match made");  // the previous match's stage is usually still loaded here
 }
 bool for_this_match(uint64_t id, Peer& p, uint32_t seq) {
   const uint32_t number = seq >> 16;

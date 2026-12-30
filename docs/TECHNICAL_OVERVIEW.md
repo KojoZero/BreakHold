@@ -103,7 +103,7 @@ How to read it:
 
 Less delay means faster controls, but more rollback, so the characters and camera can jump a little when a guess is corrected. More delay means fewer and shorter corrections, so a smoother picture, but slower controls. The default sits between the two.
 
-Players can change it with *rollback mode* in `pbh_rollback.ini`:
+Players can change it with *rollback mode* in `bh_rollback.ini`:
 
 ```ini
 [general]

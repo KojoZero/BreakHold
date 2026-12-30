@@ -26,3 +26,9 @@ re/ghidra/*.log
 
 # Ghidra script output contains decompiled game code: keep local
 re/ghidra/out_*.txt
+
+# Local-only docs (not in the public source repo)
+CLAUDE.md
+docs/HANDOFF.md
+docs/ROADMAP.md
+docs/notes/*.md

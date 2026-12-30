@@ -24,6 +24,7 @@
 #include "core/perf.h"
 #include "core/sampler.h"
 #include "core/snapshot.h"
+#include "core/stage_info.h"
 #include "core/state_dump.h"
 #include "core/sync_test.h"
 #include "core/watch_stream.h"
@@ -493,6 +494,7 @@ void __fastcall hook_frame_update(uintptr_t app, uintptr_t a2, uintptr_t a3, uin
   if (g_fx_report.load() > 0 && g_fx_report.fetch_sub(1) == 1) fx_draw::log_stats();
   snapshot::on_frame();  // pending save/load, between sim steps
   state_dump::on_frame();
+  stage_info::on_frame();  // logs the stage area id when it changes
   // The sync test doesn't force steps: it runs frames at the game's own speed and restores the
   // timing fields for its replay frame, so slow motion behaves as in normal play.
   if (g_await_task2.exchange(false) | g_await_job.exchange(false)) {  // task 2 or the step job never came

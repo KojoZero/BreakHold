@@ -5,6 +5,8 @@
 **Rollback netcode for the game's online matches, in rooms and ranked, between players who both have the mod installed.**
 
 [![Latest release](https://img.shields.io/github/v/release/KojoZero/BreakHold?label=beta&include_prereleases)](https://github.com/KojoZero/BreakHold/releases/latest)
+[![public-ci](https://img.shields.io/github/actions/workflow/status/KojoZero/Project-BreakHold-Release-Source/build.yml?branch=main&label=public-ci)](https://github.com/KojoZero/Project-BreakHold-Release-Source/actions/workflows/build.yml)
+[![License](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](https://github.com/KojoZero/Project-BreakHold-Release-Source/blob/main/LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows-0078D6)
 
 [Download](https://github.com/KojoZero/BreakHold/releases/latest) ·
@@ -51,13 +53,13 @@ For how it works, see the [technical overview](docs/TECHNICAL_OVERVIEW.md).
 
 1. Download the latest `.zip` from the [releases page](https://github.com/KojoZero/BreakHold/releases/latest).
 2. In Steam, right-click the game and choose **Manage** > **Browse local files**. This opens the game folder.
-3. Extract the zip, then copy every extracted file into the game folder. The files must sit directly in the game folder, not in a subfolder.
+3. Extract the zip, then copy every extracted file into the game folder. The files must sit directly in the game folder, not in a subfolder. The mod is the single `dxgi.dll`; there is no separate loader to install.
 
-**To uninstall,** delete `dinput8.dll`, `pbh_rollback.ini`, `winmm.dll`, `module_hide.asi`, `module_hide.json`, `BreakHold_LICENSE.txt` and `BreakHold_THIRD_PARTY_NOTICES.txt` from the game folder, along with the `pbh_rollback` folder (the mod's log).
+**To uninstall,** delete `dxgi.dll`, `bh_rollback.ini`, `BreakHold_LICENSE.txt` and `BreakHold_THIRD_PARTY_NOTICES.txt` from the game folder, along with the `bh_rollback` folder (the mod's log). If you're replacing an older BreakHold build, also delete any files that build installed but this one doesn't.
 
 ## Settings
 
-`pbh_rollback.ini` has one setting, **rollback mode**, which balances input delay against rollback:
+`bh_rollback.ini` has one setting, **rollback mode**, which balances input delay against rollback:
 
 ```ini
 [general]
@@ -79,11 +81,19 @@ Both players must use the same delay, so a match uses the higher of the two play
 | Long lobby sessions can crash | Usually after about 12 or more matches in a row, while a match loads. |
 | Characters sometimes flicker | Rarely, a character's model stretches across the screen for a moment. |
 | Sometimes crashes on startup | The game can crash while it starts. Starting it again works. |
-| Lips sometimes don't move in intros | In some room matches, a character's lips don't move during the character intros on one of the two PCs. |
+
+## Stock game issues
+
+These happen in the game without the mod too.
+
+| Issue | Details |
+| --- | --- |
+| Lips don't move in cutscenes | With no sound output device enabled in Windows, characters' lips stop moving during the entrance and fight-over cutscenes. The game syncs the lips to the voice playing on the sound device. |
+| Matches can desync | Online matches sometimes go out of sync, so the two players see different things happen. The stock netcode desyncs too, so not every desync is caused by the mod. |
 
 ## Reporting a problem
 
-The mod writes a log to `pbh_rollback\pbh_rollback.log` in the game folder and keeps the last few sessions. Send it right after a crash, a freeze or a desync. For a desync, both players' logs help most.
+The mod writes a log to `bh_rollback\bh_rollback.log` in the game folder and keeps the last few sessions. Send it right after a crash or a freeze.
 
 To report a problem, open an issue on [GitHub](https://github.com/KojoZero/BreakHold/issues) and attach the log.
 
@@ -119,11 +129,10 @@ This project uses large language models and AI coding agents extensively for cod
 
 ## Credits and licenses
 
-- **[MinHook](https://github.com/TsudaKageyu/minhook)** (built into `dinput8.dll`) by Tsuda Kageyu, BSD 2-Clause License
-- **[Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader)** (`winmm.dll`) by ThirteenAG, MIT License
-- **[nt-fs-dupe](https://github.com/otavepto/nt-fs-dupe)** (`module_hide.asi`) by otavepto, The Unlicense
+- **[MinHook](https://github.com/TsudaKageyu/minhook)** (built into `dxgi.dll`) by Tsuda Kageyu, BSD 2-Clause License
+- **[REDELBE's Last Raikiri](https://github.com/2023PerfectDark/REDELBE-s-Last-Raikiri)** by 2023PerfectDark
 
-Their full license texts are in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) (`BreakHold_THIRD_PARTY_NOTICES.txt` in the download).
+MinHook's full license text is in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) (`BreakHold_THIRD_PARTY_NOTICES.txt` in the download).
 
 ## License
 

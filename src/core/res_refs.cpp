@@ -271,6 +271,96 @@ int __fastcall hook_unload(uintptr_t r, uintptr_t ctx, uintptr_t mgr) {
   return ret;
 }
 
+// The load check (2026-12-28, 09-netcode.md "Which stage was loading"): every use of a record goes through +0x89fcc0
+// (R, a2, a3, a4 -> bool), which returns at once when R's state has all of 0xff80000 ("loaded"); otherwise it sets the
+// loading bit 0x20000000 and loads R through its type's vtable +0xd0. The fatal records (type +0x7f108a0 every time)
+// reach it marked loaded with no object: a dependency unloaded at the previous match's end, taken again later. The
+// unload repair above runs too early for them (they looked dead at their unload). So the check itself is guarded:
+// for that type, loaded bits with no object and no load running are cleared first, and the game's own load runs.
+// Off by default since 2026-12-29: that type's load can't make an object (only its create does, from the resource's
+// data), so the first real run crashed in load stage 0 (+0xd4ba10). Off, such a record hits the game's own fatal error.
+// ini [debug] res_load_guard=1: on.
+constexpr uintptr_t kRvaLoadCheck = 0x89fcc0;
+constexpr uint8_t kLoadCheckPrologue[16] = {0x48, 0x8B, 0xC4, 0x57, 0x41, 0x54, 0x41, 0x55,
+                                            0x41, 0x56, 0x41, 0x57, 0x48, 0x83, 0xEC, 0x60};
+constexpr uintptr_t kRvaFatalType = 0x7f108a0;  // R+0x18 of every fatal record so far
+using LoadCheck_t = char(__fastcall*)(uintptr_t r, uintptr_t a2, uintptr_t a3, uintptr_t a4);
+LoadCheck_t g_load_check = nullptr;
+bool g_load_guard = true;
+std::atomic<uint64_t> g_n_load_guarded{0};
+std::string stack_str(int skip);
+char __fastcall hook_load_check(uintptr_t r, uintptr_t a2, uintptr_t a3, uintptr_t a4) {
+  uintptr_t type = 0, object = 0;
+  uint32_t count = 0, state = 0;
+  if (r && read_record(r, type, object, count, state) && !object && type == mem::rva(kRvaFatalType) &&
+      (state & 0xff80000) == 0xff80000 && !(state & 0x20000000)) {
+    auto* word = reinterpret_cast<volatile LONG*>(r + 0x10);
+    LONG old = static_cast<LONG>(state);
+    bool cleared = false;
+    for (;;) {
+      if ((old & 0xff80000) != 0xff80000 || (old & 0x20000000)) break;  // reloaded meanwhile, or a load started
+      const LONG seen = InterlockedCompareExchange(word, old & ~0xff80000, old);
+      if (seen == old) {
+        cleared = true;
+        break;
+      }
+      old = seen;
+    }
+    if (cleared) {
+      const uint64_t n = ++g_n_load_guarded;
+      if (n <= 50)
+        RB_LOG("[res] record %llx at the load check marked loaded with no object (count %08x, state %08x, type +0x%x, "
+               "thread %lu, %s): marked not loaded, so it loads now (%llu so far) |%s",
+               (unsigned long long)r, count, state, static_cast<unsigned>(kRvaFatalType), GetCurrentThreadId(),
+               sync_test::in_rerun() ? "re-run frame" : (sync_test::in_step() ? "in a step" : "outside steps"),
+               (unsigned long long)n, stack_str(1).c_str());
+    }
+  }
+  return g_load_check(r, a2, a3, a4);
+}
+
+// Diagnostic, logging only (2026-12-29, 09-netcode.md "How a record is found again"): the lookup by id +0xfb0f10
+// (mgr, a2, id, desc -> handle H; H+8 = record) takes a reference on H's record without looking at its state. A
+// record stays in its handles until it is freed, so an unloaded one still held by a plain reference can be found and
+// taken again without a reload: the fatal records' state. Logs each lookup that returns a typed record whose
+// pending count was 0 before the lookup (on the locked branch, top bit of *(H+0x20), the lookup itself adds
+// +0x10001, so pending 1 there) and that is marked loaded or has no object (a fresh record from +0xfa1a00 has an
+// object and stages to load). Names the branch, so a long session shows whether the fatal records come through here
+// and which branch they take. Changes nothing. ini [debug] res_lookup_log=1: on (default off).
+// The lookup is acquire_h (kRvaAcquireH), already hooked by hook_acq_h, which calls this after the original.
+bool g_lookup_log = false;
+std::atomic<uint64_t> g_n_lookup_dead{0}, g_n_lookup_dead_fatal_type{0};
+bool read_handle(uintptr_t h, uintptr_t& r, uint32_t& word) {
+  __try {
+    r = *reinterpret_cast<volatile const uintptr_t*>(h + 8);
+    const uintptr_t w = *reinterpret_cast<volatile const uintptr_t*>(h + 0x20);
+    word = w ? *reinterpret_cast<volatile const uint32_t*>(w) : 0;
+    return true;
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    return false;
+  }
+}
+void log_lookup(uintptr_t h, uint32_t id) {
+  uintptr_t r = 0, type = 0, object = 0;
+  uint32_t count = 0, state = 0, word = 0;
+  if (!h || !read_handle(h, r, word) || !r || !read_record(r, type, object, count, state) || !type) return;
+  const bool locked = (word & 0x80000000u) != 0;
+  const uint32_t pending = count >> 16;
+  if (pending != (locked ? 1u : 0u)) return;
+  if (object && (state & 0xff80000) != 0xff80000) return;
+  const uint64_t n = ++g_n_lookup_dead;
+  const uint32_t type_rva = exe_rva(reinterpret_cast<const void*>(type));
+  const uint64_t nf = type_rva == kRvaFatalType ? ++g_n_lookup_dead_fatal_type : g_n_lookup_dead_fatal_type.load();
+  if (n <= 100 || (type_rva == kRvaFatalType && nf <= 50))
+    RB_LOG("[res] lookup of id %08x found unloaded record %llx (handle %llx, %s branch, word %08x; count %08x, state "
+           "%08x, type +0x%x, object %llx; thread %lu, %s) (%llu so far, %llu of type +0x%x) |%s",
+           id, (unsigned long long)r, (unsigned long long)h,
+           locked ? "locked" : ((word & 0x10000000u) ? "0x10000000" : "plain"), word, count, state, type_rva,
+           (unsigned long long)object, GetCurrentThreadId(),
+           sync_test::in_rerun() ? "re-run frame" : (sync_test::in_step() ? "in a step" : "outside steps"),
+           (unsigned long long)n, (unsigned long long)nf, static_cast<unsigned>(kRvaFatalType), stack_str(1).c_str());
+}
+
 // R+0x10 state at "loaded" with no object at R+0x20: what the fatal check at +0xfa251b stops on.
 bool loaded_without_object(uintptr_t r) {
   if (!r) return false;
@@ -278,7 +368,6 @@ bool loaded_without_object(uintptr_t r) {
   return (st & 0xff80000) == 0xff80000 && !*reinterpret_cast<volatile const uintptr_t*>(r + 0x20);
 }
 std::atomic<int> g_noobj_logged{0};
-std::string stack_str(int skip);
 void check_handed_out(uintptr_t r, const char* how, void* ret) {
   if (!loaded_without_object(r) || g_noobj_logged.fetch_add(1) >= 50) return;
   RB_LOG("[res] handed out by %s from +0x%x: %llx marked loaded but no object (count %08x, thread %lu, %s%s) |%s", how,
@@ -643,6 +732,7 @@ uintptr_t __fastcall hook_acq_h(uintptr_t mgr, uintptr_t ctx, uintptr_t id, uint
   const uintptr_t s = g_acq_h(mgr, ctx, id, a4, a5, a6);
   --t_in_acq;
   journal(s, mgr, _ReturnAddress());
+  if (g_lookup_log) log_lookup(s, static_cast<uint32_t>(id));
   return s;
 }
 
@@ -922,6 +1012,7 @@ bool install() {
   RB_LOG("[res] shared_ptr releases outside the rolled-back heaps: %s", g_sp_defer ? "deferred in steps" : "not deferred");
   g_born_undo = config::get_int(L"debug", L"res_born_undo", 1) != 0;
   g_unload_repair = config::get_int(L"debug", L"res_unload_repair", 1) != 0;
+  g_load_guard = config::get_int(L"debug", L"res_load_guard", 0) != 0;
   g_holder_undo = config::get_int(L"debug", L"res_holder_undo", 1) != 0;
   if (ok && config::get_int(L"debug", L"res_get_undo", 0)) {
     const bool gd = build::prologue_matches(kRvaResDrop, kResDropPrologue, sizeof(kResDropPrologue), "resource drop");
@@ -947,6 +1038,14 @@ bool install() {
     const bool un = hook(kRvaUnload, kUnloadPrologue, sizeof(kUnloadPrologue), "resource unload", &hook_unload, &g_unload);
     RB_LOG("[res] resource unload history %s; records taken again during their unload %s", un ? "kept (logged with the game's object-pointer fatal error)" : "NOT hooked",
            un && g_unload_repair ? "reloaded" : "left alone");
+    if (g_load_guard) {
+      const bool lc = hook(kRvaLoadCheck, kLoadCheckPrologue, sizeof(kLoadCheckPrologue), "resource load check",
+                           &hook_load_check, &g_load_check);
+      RB_LOG("[res] load check guard (type +0x%x, loaded with no object: loaded again) %s",
+             static_cast<unsigned>(kRvaFatalType), lc ? "ok" : "FAILED");
+    }
+    g_lookup_log = config::get_int(L"debug", L"res_lookup_log", 0) != 0;
+    if (g_lookup_log) RB_LOG("[res] lookup log (records found again after their unload) on, in the acquire hook");
   }
   g_active = ok;
   RB_LOG("[res] resource refcount hooks %s (job threads during the world update %s)", ok ? "ok" : "FAILED",
@@ -986,8 +1085,12 @@ void log_record(uintptr_t r, uintptr_t entry) {
   }
   if (!found)
     RB_LOG("[res] fatal:   no unload of it among the last %llu (%llu in all)", (unsigned long long)(n - from), (unsigned long long)n);
-  RB_LOG("[res] fatal: records taken again during their unload and marked not loaded so far: %llu",
-         (unsigned long long)g_n_repaired.load());
+  RB_LOG("[res] fatal: records taken again during their unload and marked not loaded so far: %llu; at the load check: %llu",
+         (unsigned long long)g_n_repaired.load(), (unsigned long long)g_n_load_guarded.load());
+  if (g_lookup_log)
+    RB_LOG("[res] fatal: lookups that found an unloaded record: %llu (type +0x%x: %llu)",
+           (unsigned long long)g_n_lookup_dead.load(), static_cast<unsigned>(kRvaFatalType),
+           (unsigned long long)g_n_lookup_dead_fatal_type.load());
 }
 
 void save(bool quiet) {

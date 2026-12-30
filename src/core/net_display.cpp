@@ -50,7 +50,7 @@ constexpr float kLeft = 784, kLineGap = 26, kY = -500 + kLineGap / 2;
 constexpr float kParentX = -816, kParentY = 473;
 // The mod's version under the rollback value, in a second box: the HUD's other "searching for opponents" text box,
 // found by name (the game sets both together). A box's size scales its text, so one box can't hold two lines.
-constexpr wchar_t kVersion[] = L"1.0.0-beta.1";
+constexpr wchar_t kVersion[] = L"1.0.0-beta.2";
 }  // namespace
 const wchar_t* version() { return kVersion; }
 namespace {

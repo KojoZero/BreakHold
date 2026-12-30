@@ -380,7 +380,7 @@ std::unordered_set<uintptr_t> g_discovered;  // unlisted chunks restored at leas
 // 38 MB: ~4 ms per save and ~5 ms per load). Each save copies the "hot" pages (every listed window, whole
 // window, exact range, and every page where an unlisted chunk was ever restored) plus the next slice of
 // the rest, and the load checks only those pages: the whole section is still covered every ~30 cycles.
-// A page seen holding a battle-heap pointer becomes hot (mark_hot_if_heap_ptr). A changed chunk found in a slice too, and is appended to pbh_rollback\bheap_hot_<build>.txt, which
+// A page seen holding a battle-heap pointer becomes hot (mark_hot_if_heap_ptr). A changed chunk found in a slice too, and is appended to bh_rollback\bheap_hot_<build>.txt, which
 // later sessions load. Only chunks that can be restored matter (the rest are left alone anyway).
 constexpr size_t kDataPage = 0x1000;
 size_t g_slice_pages = 64;

@@ -77,7 +77,8 @@ void dump_recent() {
 bool wanted(const char* msg) {
   // [mem], the record history at the game's object-pointer fatal error ([res] fatal / [res] handed out), the per-match
   // collision save counts and the 10 s save/load breakdown are kept too (2026-12-23: long-session slowdown, fatal error).
-  for (const char* tag : {"[pbh_rollback]", "[diag]", "[online]", "[net]", "[side]", "[steam]", "[voice]", "[update]", "[parts]", "[sound]", "[watch]",
+  // [stage]: the loaded stage, to name the stage in a crash log (2026-12-28).
+  for (const char* tag : {"[bh_rollback]", "[diag]", "[online]", "[net]", "[side]", "[steam]", "[voice]", "[update]", "[stage]", "[parts]", "[sound]", "[watch]",
                           "[log]", "[mem]", "[res] fatal", "[res] handed out", "[res] record ", "[coll] match end", "[perf] save/load modules", "[perf] slow part"})
     if (std::strncmp(msg, tag, std::strlen(tag)) == 0) return true;
   return std::strstr(msg, "FAILED") != nullptr;

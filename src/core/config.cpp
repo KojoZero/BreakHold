@@ -16,9 +16,9 @@ void init(HMODULE self) {
   wchar_t buf[MAX_PATH];
   const DWORD n = GetModuleFileNameW(self, buf, MAX_PATH);
   g_module_dir = std::filesystem::path(std::wstring(buf, n)).parent_path();
-  g_data_dir = g_module_dir / L"pbh_rollback";
-  g_ini = g_module_dir / L"pbh_rollback.ini";
-  g_debug_ini = g_module_dir / L"pbh_rollback_debug.ini";
+  g_data_dir = g_module_dir / L"bh_rollback";
+  g_ini = g_module_dir / L"bh_rollback.ini";
+  g_debug_ini = g_module_dir / L"bh_rollback_debug.ini";
 }
 
 const std::filesystem::path& module_dir() { return g_module_dir; }
@@ -35,7 +35,7 @@ bool debug() {
 }
 
 namespace {
-// The file holding a key: [debug] keys count only in debug mode, pbh_rollback_debug.ini first. false: use the default.
+// The file holding a key: [debug] keys count only in debug mode, bh_rollback_debug.ini first. false: use the default.
 bool raw(const wchar_t* section, const wchar_t* key, wchar_t* buf, DWORD n, const wchar_t** file) {
   const bool dbg = wcscmp(section, L"debug") == 0;
   if (dbg && !debug()) return false;

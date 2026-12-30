@@ -199,9 +199,20 @@ int flow_state() {
   return rd(mem::rva(kRvaFlowHolder) + 0x380, v) ? v : -1;
 }
 
+// True under Wine/Proton (Linux). Wine's RtlLookupFunctionEntry / RtlVirtualUnwind fault when they walk a
+// suspended thread's stack from another thread, so the thread-sampling below is skipped there.
+bool on_wine() {
+  static const bool wine = GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != nullptr;
+  return wine;
+}
+
 // ---- stack samples of a few threads (watcher thread) ----
 void sample_thread(DWORD id, const char* role, double ms) {
   if (!id || id == GetCurrentThreadId()) return;
+  if (on_wine()) {  // the suspend-and-unwind below crashes Wine's ntdll; log the stall without a stack
+    RB_LOG("[netp]   stall %.1f ms, %s thread %lu (stack walk skipped on Wine)", ms, role, id);
+    return;
+  }
   HANDLE h = OpenThread(THREAD_GET_CONTEXT | THREAD_SUSPEND_RESUME | THREAD_QUERY_INFORMATION, FALSE, id);
   if (!h) return;
   uintptr_t frames[28];
@@ -251,7 +262,7 @@ void prof_sample() {
   static DWORD open_id = 0;
   static HANDLE h = nullptr;
   const DWORD id = g_t2_tid.load();
-  if (!id) return;
+  if (!id || on_wine()) return;  // see sample_thread: the suspend-and-unwind crashes Wine's ntdll
   if (id != open_id) {
     if (h) CloseHandle(h);
     h = OpenThread(THREAD_GET_CONTEXT | THREAD_SUSPEND_RESUME, FALSE, id);

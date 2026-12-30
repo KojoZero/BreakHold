@@ -44,6 +44,7 @@ extern "C" IMAGE_DOS_HEADER __ImageBase;
 #include "hooks/net_guard.h"
 #include "core/diagnostics.h"
 #include "core/hooking.h"
+#include "core/module_hide.h"
 #include "core/image_dump.h"
 #include "core/log.h"
 #include "core/memory.h"
@@ -59,7 +60,7 @@ extern "C" IMAGE_DOS_HEADER __ImageBase;
 #include "hooks/input_probe.h"
 #include "hooks/present.h"
 
-// Loaded either as dinput8.dll (proxy, stock install) or as an .asi by an ASI loader.
+// Built as a dxgi.dll proxy (the game imports dxgi), hidden from the game by a built-in module-list hook (core/module_hide.cpp).
 // Hooks (frame loop, input, allocator) get installed from init_thread in later phases.
 
 namespace {
@@ -235,7 +236,7 @@ void log_startup_info() {
   const DWORD np = GetEnvironmentVariableW(L"USERPROFILE", prof, MAX_PATH);
   if (np > 0 && np < MAX_PATH && dir.size() >= np && _wcsnicmp(dir.c_str(), prof, np) == 0)
     dir = L"%USERPROFILE%" + dir.substr(np);
-  RB_LOG("[pbh_rollback] loaded from %ls", dir.c_str());
+  RB_LOG("[bh_rollback] loaded from %ls", dir.c_str());
   const auto* base = reinterpret_cast<const uint8_t*>(&__ImageBase);
   const uint32_t build =
       reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew)
@@ -247,7 +248,7 @@ void log_startup_info() {
   GetNativeSystemInfo(&si);
   MEMORYSTATUSEX ms{sizeof(ms)};
   GlobalMemoryStatusEx(&ms);
-  RB_LOG("[pbh_rollback] mod %ls (build %08x); Windows %lu.%lu.%lu; %lu logical CPUs; %.1f GB RAM", 
+  RB_LOG("[bh_rollback] mod %ls (build %08x); Windows %lu.%lu.%lu; %lu logical CPUs; %.1f GB RAM", 
          rb::net_display::version(), build, os.dwMajorVersion, os.dwMinorVersion, os.dwBuildNumber,
          si.dwNumberOfProcessors, static_cast<double>(ms.ullTotalPhys) / (1024.0 * 1024.0 * 1024.0));
 }
@@ -278,18 +279,22 @@ DWORD WINAPI startup_watchdog(LPVOID arg) {
 }
 
 DWORD WINAPI init_thread(LPVOID) {
-  rb::log::init(rb::config::data_dir() / L"pbh_rollback.log",
+  rb::log::init(rb::config::data_dir() / L"bh_rollback.log",
                 rb::config::get_int(L"general", L"console", 0) != 0 || rb::config::get_int(L"debug", L"console", 0) != 0,
                 !rb::config::debug());
   rb::log::set_buffered(rb::config::get_int(L"debug", L"log_buffered", 1) != 0);
   log_startup_info();
-  RB_LOG("[pbh_rollback] %s", rb::config::debug() ? "debug mode (ini [general] debug=1)" : "player mode");
-  RB_LOG("[pbh_rollback] image base = 0x%llx",
+  RB_LOG("[bh_rollback] %s", rb::config::debug() ? "debug mode (ini [general] debug=1)" : "player mode");
+  RB_LOG("[bh_rollback] image base = 0x%llx",
          static_cast<unsigned long long>(rb::mem::image_base()));
   rb::write_watch::log_status();
 
 #ifdef HAVE_MINHOOK
   if (rb::config::get_int(L"debug", L"diagnostics", 1)) rb::diag::install();
+  // Hide our own module from a module-list walk (ported from REDELBE's K32EnumProcessModulesEx hook).
+  // Early, before the game/anti-cheat enumerates: kernel32 is loaded and not encrypted, so no decryption
+  // wait is needed. [debug] module_hide=0 turns it off.
+  if (rb::config::get_int(L"debug", L"module_hide", 1)) rb::module_hide::install();
 #endif
   // [debug] startup_hang_s: seconds without a first frame before the game is ended (default 30; 0 = off).
   if (const int s = rb::config::get_int(L"debug", L"startup_hang_s", 30); s > 0) {
@@ -300,12 +305,12 @@ DWORD WINAPI init_thread(LPVOID) {
   }
 
   if (!wait_for_decryption(60'000)) {
-    RB_LOG("[pbh_rollback] .text still looks encrypted after 60 s (max entropy %.2f); not hooking the game",
+    RB_LOG("[bh_rollback] .text still looks encrypted after 60 s (max entropy %.2f); not hooking the game",
            rb::dump::text_entropy_max());
     return 0;
   }
   Sleep(2000);  // let any stub post-processing (and early runtime init) settle
-  RB_LOG("[pbh_rollback] .text decrypted (max entropy %.2f)", rb::dump::text_entropy_max());
+  RB_LOG("[bh_rollback] .text decrypted (max entropy %.2f)", rb::dump::text_entropy_max());
 
 
 #ifdef HAVE_MINHOOK
@@ -388,7 +393,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
     // Never do real work under the loader lock.
     if (HANDLE h = CreateThread(nullptr, 0, init_thread, nullptr, 0, nullptr)) CloseHandle(h);
   } else if (reason == DLL_PROCESS_DETACH) {
-    RB_LOG("[pbh_rollback] process detach (%s)", reserved ? "process exiting" : "FreeLibrary");
+    RB_LOG("[bh_rollback] process detach (%s)", reserved ? "process exiting" : "FreeLibrary");
     rb::log::shutdown();
   }
   return TRUE;

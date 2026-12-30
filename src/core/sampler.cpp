@@ -28,7 +28,7 @@ struct Count {
 };
 std::unordered_map<uintptr_t, Count> g_counts;  // function entry (absolute) -> counts
 uint64_t g_samples = 0;
-// Whole stacks, outermost function first (since the start): written to pbh_rollback\rerun_profile.txt in the
+// Whole stacks, outermost function first (since the start): written to bh_rollback\rerun_profile.txt in the
 // "folded" format (frame;frame;frame count) at every report.
 std::map<std::vector<uintptr_t>, uint64_t> g_stacks;
 double g_inside_ms = 0;  // wall time between begin() and end()

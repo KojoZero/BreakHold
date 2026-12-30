@@ -13,6 +13,7 @@
 #include "core/config.h"
 #include "core/log.h"
 #include "core/res_refs.h"
+#include "core/stage_info.h"
 
 namespace rb::diag {
 namespace {
@@ -250,6 +251,7 @@ bool log_game_fatal(const EXCEPTION_POINTERS* ep) {
   // +0xfa26f5: the check at +0xfa2340 found record rbp ([r15+8], r15 = its list entry) marked loaded with no object.
   if (ret == base + 0xfa26f5) res_refs::log_record(ep->ContextRecord->Rbp, ep->ContextRecord->R15);
   log_memory("at the game's fatal error");
+  stage_info::log_now("at the game's fatal error");
   return true;
 }
 
@@ -351,19 +353,26 @@ const char* addr_note(uintptr_t addr) {
 
 int unwind(CONTEXT ctx, uintptr_t* out, int n) {
   int i = 0;
-  for (; i < n; ++i) {
-    out[i] = ctx.Rip;
-    DWORD64 image = 0;
-    PRUNTIME_FUNCTION fn = RtlLookupFunctionEntry(ctx.Rip, &image, nullptr);
-    if (!fn) {  // leaf function: return address is at [rsp]
-      ctx.Rip = *reinterpret_cast<DWORD64*>(ctx.Rsp);
-      ctx.Rsp += 8;
-    } else {
-      void* handler_data = nullptr;
-      DWORD64 establisher = 0;
-      RtlVirtualUnwind(UNW_FLAG_NHANDLER, image, ctx.Rip, fn, &ctx, &handler_data, &establisher, nullptr);
+  // RtlLookupFunctionEntry / RtlVirtualUnwind fault inside Wine's ntdll when walking a suspended thread
+  // (ntdll+0x3979c, read 0x0). Catch it and return the frames gathered so far instead of crashing. No
+  // C++ objects with destructors live in this frame, so SEH is safe here.
+  __try {
+    for (; i < n; ++i) {
+      out[i] = ctx.Rip;
+      DWORD64 image = 0;
+      PRUNTIME_FUNCTION fn = RtlLookupFunctionEntry(ctx.Rip, &image, nullptr);
+      if (!fn) {  // leaf function: return address is at [rsp]
+        ctx.Rip = *reinterpret_cast<DWORD64*>(ctx.Rsp);
+        ctx.Rsp += 8;
+      } else {
+        void* handler_data = nullptr;
+        DWORD64 establisher = 0;
+        RtlVirtualUnwind(UNW_FLAG_NHANDLER, image, ctx.Rip, fn, &ctx, &handler_data, &establisher, nullptr);
+      }
+      if (!ctx.Rip) return i + 1;
     }
-    if (!ctx.Rip) return i + 1;
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    return i;
   }
   return i;
 }
